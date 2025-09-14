@@ -1,9 +1,11 @@
 -- +goose Up
--- +goose StatementBegin
-SELECT 'up SQL query';
--- +goose StatementEnd
+create table if not exists cats (
+    id               uuid primary key,
+    name             varchar(255) not null,
+    years_experience int not null,
+    breed            varchar(100) not null,
+    salary           float not null
+);
 
 -- +goose Down
--- +goose StatementBegin
-SELECT 'down SQL query';
--- +goose StatementEnd
+drop table if exists cats;

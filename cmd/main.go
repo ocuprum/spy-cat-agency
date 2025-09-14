@@ -8,10 +8,16 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/ocuprum/spy-cat-agency/internal/handlers"
+	postgresReps "github.com/ocuprum/spy-cat-agency/internal/repositories/postgres"
+	"github.com/ocuprum/spy-cat-agency/internal/services"
+	"github.com/ocuprum/spy-cat-agency/pkg/catapi"
 	"github.com/ocuprum/spy-cat-agency/pkg/config"
 	"github.com/ocuprum/spy-cat-agency/pkg/http"
-	"github.com/ocuprum/spy-cat-agency/pkg/http/handlers"
+	metaHandlers "github.com/ocuprum/spy-cat-agency/pkg/http/handlers"
 	"github.com/ocuprum/spy-cat-agency/pkg/logger"
+	"github.com/ocuprum/spy-cat-agency/pkg/postgres"
+	"github.com/ocuprum/spy-cat-agency/pkg/validator"
 )
 
 const (
@@ -21,6 +27,11 @@ const (
 )
 
 func main() {
+	err := catapi.Breeds()
+	if err != nil {
+		log.Fatalf("failed to get breeds: %v", err)
+	}
+
 	cfg, err := config.Load(path, fileName, cfgType)
 	if err != nil {
 		log.Fatalf("failed to load config: %v", err)
@@ -31,11 +42,20 @@ func main() {
 		log.Fatalf("failed to create new logger: %v", err)
 	}
 
+	db, err := postgres.NewConnection(cfg.Postgres.DSN)
+	if err != nil {
+		log.Fatalf("error connecting to PostgreSQL: %v", err)
+	}
+
 	logger.Info("Successfully connected to PostgreSQL")
 
-	metaHandler := handlers.NewMetaHandler()
+	catsRep := postgresReps.NewCatsRepository(db)
+	catsSvc := services.NewCatsService(logger, catsRep)
+	catsHandler := handlers.NewCatsHandler(logger, validator.New(), catsSvc)
 
-	srv := http.NewServer(logger, cfg.HTTP, metaHandler)
+	metaHandler := metaHandlers.NewMetaHandler()
+
+	srv := http.NewServer(logger, cfg.HTTP, metaHandler, catsHandler)
 
 	go func() {
 		if err := srv.Run(); err != nil {
